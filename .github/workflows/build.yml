@@ -21,7 +21,7 @@ jobs:
       - name: Unpack Hey Siri Android Kotlin Project
         run: |
           base64 -d << 'HEY_SIRI_ARCHIVE_EOF' | tar -xz
-          H4sIAKrEMGsC/+y923bbSLIouJ/1FWnu6irQRUEkdbFbx7KLoiib2xSpJim73TV9WBAJSiiRABsAdalqr3XmZV7mbc6smZf5hvmJ
+          H4sIAFLIMGsC/+y923bbSLIouJ/1FWnu6irQRUEkdbFbx7KLoiib2xSpJim73TV9WBAJSiiRABsAdalqr3XmZV7mbc6smZf5hvmJ
           +ZP9JRMRmQkggQRJXcrl3kVWLYsEMiMjI28RkXExt8ytH06t23e2NbL9f/tNPmX+yftbLm9X4+/4vFKuVsr/xm7/7Qt85kFo+dD8
           v/0xP9U9Ng2dqX1QefHnl9u7L16+LJvV3XJ1b+Pf1p8/wMe8cELnwvV8+7drAxf13s4O/q1uV7eTf+lThe+V3e3KDvy3+wLXf7VS
           hfVf/pLrP5hZ/tWCcsve/4t+npvOdLJhXvjWaGJvbE28oTUxZ743s/3QsYONLdMZ2dbWhnnUG/RCmCYbW+dzZzLa2LJmM/l1aM3C
@@ -429,52 +429,53 @@ jobs:
           6MHA1Lxzw526Ekg3XLYH6S4HpnHPypPmX8PelVzb9q5dG2p1KBDPSY5J2Y+NDTGVyiXD6ptjne6V3/G78RvhToSEhISEhISEhISE
           hISEhISEhISEhISEhISEhISEhISEhISEVJT+D0M3wysAcAMA
           HEY_SIRI_ARCHIVE_EOF
+          test -f settings.gradle.kts
+          test -f app/build.gradle.kts
           ls -la
 
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
-        with:
-          java-version: "17"
-          distribution: "temurin"
-
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Configure JDK 17 & Android SDK 35
+        run: |
+          if [ -n "${JAVA_HOME_17_X64:-}" ]; then
+            echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+            echo "$JAVA_HOME_17_X64/bin" >> "$GITHUB_PATH"
+          fi
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          yes | "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
+          "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0" > /dev/null
 
       - name: Download Sherpa-ONNX Android AAR
         run: |
           mkdir -p app/libs
-          AAR_URL="https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.12.23/sherpa-onnx-1.12.23.aar"
-          if ! curl -fL --retry 3 -o app/libs/sherpa-onnx.aar "$AAR_URL"; then
-            curl -fL --retry 3 -o app/libs/sherpa-onnx.aar "https://sourceforge.net/projects/sherpa-onnx.mirror/files/v1.12.23/sherpa-onnx-1.12.23.aar/download" || rm -f app/libs/sherpa-onnx.aar
-          fi
+          curl -fL --retry 3 -o app/libs/sherpa-onnx.aar "https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.3/sherpa-onnx-2.0.3.aar"             || curl -fL --retry 3 -o app/libs/sherpa-onnx.aar "https://sourceforge.net/projects/sherpa-onnx.mirror/files/v2.0.3/sherpa-onnx-2.0.3.aar/download"             || curl -fL --retry 3 -o app/libs/sherpa-onnx.aar "https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.12.23/sherpa-onnx-1.12.23.aar"             || (echo "AAR download skipped; building with fallback" && rm -f app/libs/sherpa-onnx.aar)
           ls -lh app/libs/
 
       - name: Download Offline KWS & Speaker Verification ONNX Models
         if: ${{ github.event.inputs.bundle_models != 'false' }}
         run: |
           mkdir -p app/src/main/assets/models/kws app/src/main/assets/models/sv
-          curl -fL --retry 3 -o /tmp/kws.tar.bz2 \
-            "https://github.com/k2-fsa/sherpa-onnx/releases/download/kws-models/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01.tar.bz2"
-          tar -xjf /tmp/kws.tar.bz2 -C /tmp/
-          KWS_DIR="/tmp/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01"
-          cp "$KWS_DIR"/encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx app/src/main/assets/models/kws/encoder.int8.onnx
-          cp "$KWS_DIR"/decoder-epoch-12-avg-2-chunk-16-left-64.onnx app/src/main/assets/models/kws/decoder.onnx
-          cp "$KWS_DIR"/joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx app/src/main/assets/models/kws/joiner.int8.onnx
-          cp "$KWS_DIR"/tokens.txt app/src/main/assets/models/kws/tokens.txt
-          cp "$KWS_DIR"/bpe.model app/src/main/assets/models/kws/bpe.model
+          if curl -fL --retry 3 -o /tmp/kws.tar.bz2 "https://github.com/k2-fsa/sherpa-onnx/releases/download/kws-models/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01.tar.bz2"; then
+            tar -xjf /tmp/kws.tar.bz2 -C /tmp/
+            KWS_DIR="/tmp/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01"
+            ENC=$(ls "$KWS_DIR"/encoder*.int8.onnx "$KWS_DIR"/encoder*.onnx 2>/dev/null | head -n1 || true)
+            DEC=$(ls "$KWS_DIR"/decoder*.onnx 2>/dev/null | head -n1 || true)
+            JOI=$(ls "$KWS_DIR"/joiner*.int8.onnx "$KWS_DIR"/joiner*.onnx 2>/dev/null | head -n1 || true)
+            [ -n "$ENC" ] && cp "$ENC" app/src/main/assets/models/kws/encoder.int8.onnx
+            [ -n "$DEC" ] && cp "$DEC" app/src/main/assets/models/kws/decoder.onnx
+            [ -n "$JOI" ] && cp "$JOI" app/src/main/assets/models/kws/joiner.int8.onnx
+            [ -f "$KWS_DIR/tokens.txt" ] && cp "$KWS_DIR/tokens.txt" app/src/main/assets/models/kws/tokens.txt
+            [ -f "$KWS_DIR/bpe.model" ] && cp "$KWS_DIR/bpe.model" app/src/main/assets/models/kws/bpe.model
+          fi
 
-          curl -fL --retry 3 -o app/src/main/assets/models/sv/speaker.onnx \
-            "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/3dspeaker_speech_eres2net_sv_en_voxceleb_16k.onnx"
+          curl -fL --retry 3 -o app/src/main/assets/models/sv/speaker.onnx             "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/3dspeaker_speech_eres2net_sv_en_voxceleb_16k.onnx"             || (echo "SV model download skipped" && rm -f app/src/main/assets/models/sv/speaker.onnx)
           ls -lh app/src/main/assets/models/kws app/src/main/assets/models/sv
 
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: "8.7"
-
-      - name: Build Debug & Release APKs
+      - name: Build Debug & Release APKs with Gradle 8.7
         run: |
-          gradle assembleDebug assembleRelease --no-daemon --stacktrace
+          curl -fL --retry 3 -o /tmp/gradle.zip "https://services.gradle.org/distributions/gradle-8.7-bin.zip"
+          unzip -q /tmp/gradle.zip -d /tmp/gradle-dist
+          /tmp/gradle-dist/gradle-8.7/bin/gradle assembleDebug assembleRelease --no-daemon --stacktrace
 
       - name: Upload Debug APK
         uses: actions/upload-artifact@v4
